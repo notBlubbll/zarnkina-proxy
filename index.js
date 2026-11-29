@@ -669,16 +669,34 @@ function cleanResponseHeaders(headers, stripLength = false) {
   return out;
 }
 
-function maybeInjectStreamUsage(bodyBuf, isStream, urlPath) {
-  if (!isStream || !bodyBuf || !urlPath.includes("/chat/completions")) return bodyBuf;
-  try {
-    const json = JSON.parse(bodyBuf.toString("utf8"));
-    if (json && json.stream === true && !json.stream_options?.include_usage) {
-      json.stream_options = { ...(json.stream_options || {}), include_usage: true };
-      return Buffer.from(JSON.stringify(json), "utf8");
-    }
-  } catch {}
-  return bodyBuf;
+function prepareChatBody(bodyBuf, urlPath) {
+  if (!bodyBuf || !urlPath.includes("/chat/completions")) {
+    return { body: bodyBuf, model: null, isStream: false };
+  }
+  let json;
+  try { json = JSON.parse(bodyBuf.toString("utf8")); } catch {
+    return { body: bodyBuf, model: null, isStream: false };
+  }
+  if (!json || typeof json !== "object") {
+    return { body: bodyBuf, model: null, isStream: false };
+  }
+  let changed = false;
+  // Text requests stream by default when `stream` is omitted; an explicit
+  // `stream: false` still requests a buffered reply.
+  if (!("stream" in json)) {
+    json.stream = true;
+    changed = true;
+  }
+  const isStream = json.stream === true;
+  if (isStream && !json.stream_options?.include_usage) {
+    json.stream_options = { ...(json.stream_options || {}), include_usage: true };
+    changed = true;
+  }
+  return {
+    body: changed ? Buffer.from(JSON.stringify(json), "utf8") : bodyBuf,
+    model: json.model || null,
+    isStream,
+  };
 }
 
 function sendUpstreamAttempt({ req, upstreamPath, body, authHeader, isStream, clientClosed }) {
@@ -729,18 +747,12 @@ async function handleProxyV1(req, res, rawBody) {
   const sessionId = req.headers["x-opencode-session-id"] || null;
   const { slot, authHeader } = resolveAuthHeader(req, sessionId);
 
-  let model = null;
-  let isStream = false;
-  try {
-    if (rawBody && rawBody.length > 0) {
-      const parsed = JSON.parse(rawBody.toString("utf8"));
-      model = parsed?.model || null;
-      isStream = parsed?.stream === true;
-    }
-  } catch {}
-
-  const body = maybeInjectStreamUsage(rawBody, isStream, req.url);
+  const { body, model, isStream } = prepareChatBody(rawBody, req.url);
   const upstreamPath = req.url.replace(/^\/v1/, "") || "/";
+
+  if (isStream) {
+    try { res.socket?.setNoDelay?.(true); } catch {}
+  }
 
   PROXY_STATE.active++;
   PROXY_STATE.requests++;
@@ -780,6 +792,7 @@ async function handleProxyV1(req, res, rawBody) {
         "x-accel-buffering": "no",
         "access-control-allow-origin": "*",
       });
+      res.flushHeaders?.();
       earlyStream = true;
       res.write(": keepalive\n\n");
       keepaliveTimer = setInterval(sendKeepalive, KEEPALIVE_MS);
@@ -892,6 +905,7 @@ async function handleProxyV1(req, res, rawBody) {
         outHeaders["x-accel-buffering"] = "no";
         if (!outHeaders["content-type"]) outHeaders["content-type"] = "text/event-stream; charset=utf-8";
         res.writeHead(status, outHeaders);
+        res.flushHeaders?.();
       }
 
       let firstTokenAt = 0;

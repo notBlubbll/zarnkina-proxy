@@ -11,11 +11,19 @@ accounting.
 - **250M tokens/day limit per key**: tracks daily input + output tokens per key
   and displays live **Tokens / day** meters with a reset countdown in the
   OpenCode Desktop sidebar.
-- **Header-timeout protection**: Zarnkina's Cloudflare Worker can buffer long
-  thinking/tool turns before returning HTTP headers. On streaming requests, the
-  proxy emits early `200 text/event-stream` headers and `: keepalive` comments
-  every 10 seconds so OpenCode never fails with `Timed out waiting for response headers`,
-  while still allowing pre-commit retries on transient `429`/`5xx`/network errors.
+- **Header-timeout protection & streaming**: Text requests to `/v1/chat/completions`
+  stream by default when `stream` is omitted (an explicit `stream: false` keeps a
+  buffered reply), with `TCP_NODELAY` and immediate header flushing. Because
+  Zarnkina's Cloudflare Worker buffers full completions server-side before
+  emitting SSE chunks in a burst, the proxy sends early `200 text/event-stream`
+  headers and `: keepalive` comments every 10 seconds so OpenCode never fails
+  with `Timed out waiting for response headers`, while still allowing pre-commit
+  retries on transient `429`/`5xx`/network errors.
+- **Thinking / reasoning support**: Every model configures
+  `compatibility.reasoningField: "reasoning_content"` and per-model
+  `reasoningEffort` variants (`low` / `medium` / `high` / `xhigh` / `max`
+  matching `/v1/models`) so OpenCode exposes thinking-effort options and renders
+  thinking blocks natively.
 - **Key pool**: stores multiple keys in `keys.json` (git-ignored), pins each
   OpenCode session to one key, and prefers keys with the fewest active sessions
   and lowest daily usage. When `keys.json` is empty, the client's inbound

@@ -80,6 +80,11 @@ function buildModelInfo(providerID, spec) {
     input: spec.image ? ["text", "image"] : ["text"],
     output: ["text"],
   };
+  info.compatibility = {
+    ...(info.compatibility || {}),
+    reasoningField: "reasoning_content",
+    maxTokensField: "max_tokens",
+  };
   if (Array.isArray(spec.reasoning_efforts) && spec.reasoning_efforts.length > 0) {
     info.capabilities.reasoning = {
       supported: true,
