@@ -651,7 +651,7 @@ function recordError(status, model, sessionID, message) {
 }
 
 // ---- Upstream Forwarding with Pre-Commit Retry, Early SSE Keepalive & Timing ----
-const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504, 520, 522, 524]);
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 527, 529, 530]);
 const MAX_ATTEMPTS = 5;
 const EARLY_HEADER_MS = Math.max(1000, Number(process.env.ZARNKINA_EARLY_HEADER_MS) || 10000);
 const KEEPALIVE_MS = Math.max(2000, Number(process.env.ZARNKINA_KEEPALIVE_MS) || 10000);
@@ -915,6 +915,8 @@ async function handleProxyV1(req, res, rawBody) {
       let sseLineCarry = "";
       let sawFinishReason = false;
       let sawDone = false;
+      let sawErrorEvent = false;
+      let streamErrorMessage = null;
 
       upstreamRes.on("data", (chunk) => {
         dataCommitted = true;
@@ -933,6 +935,12 @@ async function handleProxyV1(req, res, rawBody) {
           if (payload === "[DONE]") { sawDone = true; continue; }
           try {
             const ev = JSON.parse(payload);
+            if (ev?.error && !sawErrorEvent) {
+              sawErrorEvent = true;
+              streamErrorMessage = typeof ev.error === "string"
+                ? ev.error
+                : ev.error?.message || JSON.stringify(ev.error).slice(0, 200);
+            }
             const choice = ev?.choices?.[0];
             if (choice?.finish_reason) sawFinishReason = true;
             const delta = choice?.delta;
@@ -956,6 +964,20 @@ async function handleProxyV1(req, res, rawBody) {
         });
         upstreamRes.on("close", resolve);
       });
+
+      // An upstream SSE error event delivered before any real token is retryable:
+      // only `: keepalive` comments have reached the client, so a fresh attempt is invisible.
+      if (sawErrorEvent && !firstTokenAt && attempt < MAX_ATTEMPTS && !closedByClient) {
+        recordError(status, model, sessionId, streamErrorMessage || "upstream error event");
+        log(`upstream error event before first token for ${model || req.url} (attempt ${attempt}/${MAX_ATTEMPTS}): ${streamErrorMessage || "?"}`);
+        if (sessionId) activeRetries.set(sessionId, { model, status, retries: attempt, at: Date.now() });
+        res.off("close", onClientClose);
+        try { upstreamRes.destroy(); } catch {}
+        try { upstream.destroy(); } catch {}
+        const delay = attempt === 1 ? 1000 : attempt === 2 ? 3000 : 5000;
+        await new Promise((r) => setTimeout(r, delay));
+        continue;
+      }
 
       res.off("close", onClientClose);
       const ms = Date.now() - started;
