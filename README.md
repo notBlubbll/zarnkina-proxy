@@ -1,7 +1,7 @@
 # zarnkina-proxy
 
 An OpenCode V2 plugin, OpenCode Desktop sidebar panel, and standalone daemon
-for Zarnkina (`zarnkina-fast.zarnkina.workers.dev`). Based on `fasfas-proxy`
+for Zarnkina (`categories-marble-commerce-scale.trycloudflare.com`). Based on `fasfas-proxy`
 and `prism-proxy`, with a **250,000,000 tokens/day meter per key**, key pooling,
 session pinning, pre-commit retries, early SSE keepalives, and full usage
 accounting.
@@ -121,7 +121,7 @@ Open **Zarnkina usage** from the side panel's **+** menu or the Command Palette.
 | Var | Default | Meaning |
 | --- | --- | --- |
 | `ZARNKINA_PROXY_PORT` | `17335` | listen port (`127.0.0.1` only) |
-| `ZARNKINA_PROXY_UPSTREAM` | `https://zarnkina-fast.zarnkina.workers.dev/v1` | upstream base URL |
+| `ZARNKINA_PROXY_UPSTREAM` | `https://categories-marble-commerce-scale.trycloudflare.com/v1` | upstream base URL |
 | `ZARNKINA_PROXY_KEYS` | — | comma-separated keys added to the pool |
 | `ZARNKINA_PROXY_KEYS_FILE` | `keys.json` | key/pin store path |
 | `ZARNKINA_DAILY_TOKEN_LIMIT` | `250000000` | daily token limit per key |

@@ -1,5 +1,5 @@
 // zarnkina-proxy/index.js — OpenCode V2 plugin and standalone daemon for Zarnkina
-// (zarnkina-fast.zarnkina.workers.dev).
+// (categories-marble-commerce-scale.trycloudflare.com).
 //
 // Based on fasfas-proxy and prism-proxy:
 //   - Raw node:http(s) proxy with agent:false, Expect: 100-continue, hot-reload
@@ -28,7 +28,7 @@ const INSTANCE_ID = `${process.pid}-${Date.now().toString(36)}-${Math.random().t
 const activeResponses = new Set();
 
 const TAG = "[zarnkina-proxy]";
-const UPSTREAM_DEFAULT = "https://zarnkina-fast.zarnkina.workers.dev/v1";
+const UPSTREAM_DEFAULT = "https://categories-marble-commerce-scale.trycloudflare.com/v1";
 const LISTEN_HOST = "127.0.0.1";
 const PORT_DEFAULT = 17335;
 
