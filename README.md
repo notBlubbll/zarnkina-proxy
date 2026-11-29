@@ -127,6 +127,8 @@ Open **Zarnkina usage** from the side panel's **+** menu or the Command Palette.
 | `ZARNKINA_DAILY_TOKEN_LIMIT` | `250000000` | daily token limit per key |
 | `ZARNKINA_DAILY_RESET` | `utc` | `utc` (`00:00 UTC`) or `local` (local midnight) |
 | `ZARNKINA_EARLY_HEADER_MS` | `10000` | send early SSE headers + keepalives after this delay |
+| `ZARNKINA_MAX_ATTEMPTS` | `200` | hard cap on upstream attempts per request |
+| `ZARNKINA_RETRY_WINDOW_MS` | `600000` | keep retrying transient upstream failures for up to this long before surfacing the error (early SSE keepalives hold the client meanwhile) |
 | `ZARNKINA_KEEPALIVE_MS` | `10000` | `: keepalive` comment interval while waiting |
 | `ZARNKINA_UPSTREAM_HEADER_TIMEOUT_MS` | `120000` | upstream response header timeout before retry |
 | `ZARNKINA_UPSTREAM_BODY_TIMEOUT_MS` | `600000` | upstream stream/body idle timeout |

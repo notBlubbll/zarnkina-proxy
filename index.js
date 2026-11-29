@@ -652,11 +652,15 @@ function recordError(status, model, sessionID, message) {
 
 // ---- Upstream Forwarding with Pre-Commit Retry, Early SSE Keepalive & Timing ----
 const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 527, 529, 530]);
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = Math.max(5, Number(process.env.ZARNKINA_MAX_ATTEMPTS) || 200);
 const EARLY_HEADER_MS = Math.max(1000, Number(process.env.ZARNKINA_EARLY_HEADER_MS) || 10000);
 const KEEPALIVE_MS = Math.max(2000, Number(process.env.ZARNKINA_KEEPALIVE_MS) || 10000);
 const UPSTREAM_HEADER_TIMEOUT_MS = Math.max(15000, Number(process.env.ZARNKINA_UPSTREAM_HEADER_TIMEOUT_MS) || 120000);
 const UPSTREAM_BODY_TIMEOUT_MS = Math.max(30000, Number(process.env.ZARNKINA_UPSTREAM_BODY_TIMEOUT_MS) || 600000);
+// How long handleProxyV1 keeps retrying transient upstream failures (503 tunnels,
+// blips) before forwarding the error to the client. Early SSE keepalives hold the
+// client connection open meanwhile, so retries stay invisible to it.
+const RETRY_WINDOW_MS = Math.max(30000, Number(process.env.ZARNKINA_RETRY_WINDOW_MS) || 600000);
 
 function cleanResponseHeaders(headers, stripLength = false) {
   const out = {};
@@ -844,6 +848,8 @@ async function handleProxyV1(req, res, rawBody) {
   log(`${req.method} ${req.url} model=${model || "?"} stream=${isStream} key=${slot}${sessionId ? ` sid=${sessionId.slice(0, 12)}` : ""}`);
 
   let lastErr = null;
+  const canRetry = (attempt) =>
+    attempt < MAX_ATTEMPTS && !closedByClient && Date.now() - started < RETRY_WINDOW_MS;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     if (closedByClient) { stopTimers(); return; }
 
@@ -861,7 +867,7 @@ async function handleProxyV1(req, res, rawBody) {
       lastErr = err;
       log(`upstream error (attempt ${attempt}/${MAX_ATTEMPTS}): ${err?.message || err}`);
       recordError(502, model, sessionId, err?.message || "network error");
-      if (attempt < MAX_ATTEMPTS && !closedByClient) {
+      if (canRetry(attempt)) {
         if (sessionId) activeRetries.set(sessionId, { model, status: 502, retries: attempt, at: Date.now() });
         const delay = attempt === 1 ? 1000 : attempt === 2 ? 3000 : 5000;
         await new Promise((r) => setTimeout(r, delay));
@@ -874,7 +880,7 @@ async function handleProxyV1(req, res, rawBody) {
     const { upstream, upstreamRes } = conn;
     const status = upstreamRes.statusCode || 502;
 
-    if (RETRYABLE_STATUS.has(status) && attempt < MAX_ATTEMPTS && !closedByClient) {
+    if (RETRYABLE_STATUS.has(status) && canRetry(attempt)) {
       const errChunks = [];
       for await (const ch of upstreamRes) errChunks.push(ch);
       const errText = Buffer.concat(errChunks).toString("utf8");
@@ -967,7 +973,7 @@ async function handleProxyV1(req, res, rawBody) {
 
       // An upstream SSE error event delivered before any real token is retryable:
       // only `: keepalive` comments have reached the client, so a fresh attempt is invisible.
-      if (sawErrorEvent && !firstTokenAt && attempt < MAX_ATTEMPTS && !closedByClient) {
+      if (sawErrorEvent && !firstTokenAt && canRetry(attempt)) {
         recordError(status, model, sessionId, streamErrorMessage || "upstream error event");
         log(`upstream error event before first token for ${model || req.url} (attempt ${attempt}/${MAX_ATTEMPTS}): ${streamErrorMessage || "?"}`);
         if (sessionId) activeRetries.set(sessionId, { model, status, retries: attempt, at: Date.now() });
