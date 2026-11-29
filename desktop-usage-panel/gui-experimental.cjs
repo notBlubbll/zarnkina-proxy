@@ -30,6 +30,10 @@ const catalogRpc = {
 };
 
 const [proxyStatus, setProxyStatus] = createSignal(null);
+// Last fetched panel snapshots cached at module scope so switching sessions
+// (which mounts a fresh panel DOM before the first refresh settles) renders
+// immediately with current data instead of showing empty tables for 5s+.
+const panelCache = { data: null, sessions: [], keys: [], pins: {}, catalog: null, catalogDue: 0 };
 const [tick, setTick] = createSignal(0);
 
 const WINDOWS = ["24u", "24h", "7d", "30d", "all"];
@@ -529,8 +533,8 @@ function buildPanel(ui, endpoint, refreshMs, headingText, getSessionId, getSessi
   unused.append(unusedHeading, unusedTools, catalogNote, unusedList);
   root.appendChild(unused);
 
-  let catalog = null;
-  let catalogDue = 0;
+  let catalog = panelCache.catalog;
+  let catalogDue = panelCache.catalogDue;
   let catalogError = false;
   let usedIds = null;
   let lastUnusedSig = "";
@@ -571,18 +575,20 @@ function buildPanel(ui, endpoint, refreshMs, headingText, getSessionId, getSessi
     setSyncing(true);
     try {
       catalog = await syncModels();
+      panelCache.catalog = catalog;
       catalogError = false;
     } catch {
       catalogError = true;
     } finally {
       catalogDue = Date.now() + (catalogError ? 60000 : 15 * 60000);
+      panelCache.catalogDue = catalogDue;
       setSyncing(false);
       if (!catalogAbort.signal.aborted) showUnused();
     }
   }
 
   // ---- Sessions ----
-  let sessions = [];
+  let sessions = panelCache.sessions;
   const sessionsBox = document.createElement("div");
   sessionsBox.style.cssText = "border-top:" + BORDER + ";padding-top:10px;display:flex;flex-direction:column;gap:6px";
   const sessionsHead = document.createElement("div");
@@ -804,8 +810,8 @@ function buildPanel(ui, endpoint, refreshMs, headingText, getSessionId, getSessi
   }
 
   // ---- Keys Section ----
-  let keys = [];
-  let pins = {};
+  let keys = panelCache.keys;
+  let pins = panelCache.pins;
   const keysUrl = endpoint.replace(/\/usage\/?$/, "/keys");
   const keyBox = document.createElement("div");
   keyBox.style.cssText = "border-top:" + BORDER + ";padding-top:10px;display:flex;flex-direction:column;gap:6px";
@@ -1031,7 +1037,7 @@ function buildPanel(ui, endpoint, refreshMs, headingText, getSessionId, getSessi
     keySelect.value = keyView();
   }
 
-  let data = null;
+  let data = panelCache.data;
   let error = null;
 
   function paint() {
@@ -1168,22 +1174,26 @@ function buildPanel(ui, endpoint, refreshMs, headingText, getSessionId, getSessi
     setRefreshing(true);
     try {
       const [usageRes, keysRes] = await Promise.all([
-        fetch(endpoint, { cache: "no-store" }),
-        fetch(keysUrl, { cache: "no-store" }).catch(() => null),
+        fetch(endpoint, { cache: "no-store", connection: "close" }),
+        fetch(keysUrl, { cache: "no-store", connection: "close" }).catch(() => null),
       ]);
       if (!usageRes.ok) throw new Error("HTTP " + usageRes.status);
       data = await usageRes.json();
+      panelCache.data = data;
       setUsageData(data);
       error = null;
       if (keysRes && keysRes.ok) {
         const kj = await keysRes.json();
         if (Array.isArray(kj.sessions)) {
           sessions = kj.sessions;
+          panelCache.sessions = sessions;
           renderSessions();
         }
         if (Array.isArray(kj.keys)) {
           keys = kj.keys;
           pins = kj.pins || {};
+          panelCache.keys = keys;
+          panelCache.pins = pins;
           const sig = JSON.stringify([keys, pins, sessionId()]);
           if (sig !== keySig) {
             keySig = sig;
@@ -1221,12 +1231,21 @@ module.exports = {
       const key = `${ctx.id}:usage`;
       const statusUrl = endpoint.replace(/\/usage\/?$/, "/status");
 
+      // Poll status once a second, skipping a tick if the previous call hasn't
+      // finished yet so slow networks never pile up overlapping requests.
+      // `connection: close` avoids reusing a pooled loopback socket right at
+      // Node's 5s keepAliveTimeout boundary (sporadic ECONNRESET otherwise).
+      let statusInFlight = false;
       const statusTimer = setInterval(async () => {
+        if (statusInFlight) return;
+        statusInFlight = true;
         try {
-          const r = await fetch(statusUrl, { cache: "no-store" });
+          const r = await fetch(statusUrl, { cache: "no-store", connection: "close" });
           setProxyStatus(r.ok ? await r.json() : null);
         } catch {
           setProxyStatus(null);
+        } finally {
+          statusInFlight = false;
         }
       }, 1000);
 
