@@ -327,6 +327,7 @@ function buildPanel(ui, endpoint, refreshMs, headingText, getSessionId, getSessi
   root.appendChild(head);
 
   // ---- Daily Token Limit Meter (replaces prism-proxy's RPM/TPM meter) ----
+  const [usageData, setUsageData] = createSignal(null);
   const live = document.createElement("section");
   live.setAttribute("aria-label", "Daily token limit");
   const captionRow = document.createElement("div");
@@ -341,11 +342,35 @@ function buildPanel(ui, endpoint, refreshMs, headingText, getSessionId, getSessi
   live.append(captionRow, rates);
   root.appendChild(live);
 
+  function nextUtcMidnight() {
+    const d = new Date();
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+  }
+
+  function resolveDailySnap(slot, status, u, limit) {
+    const k = String(slot);
+    if (status?.daily?.[k]) return status.daily[k];
+    if (u?.dailyPerKey?.[k]) return u.dailyPerKey[k];
+    if (u?.perKey?.["24u"]?.[k]?.total) {
+      const t = u.perKey["24u"][k].total;
+      const used = Number(t.totalTokens ?? ((t.input || 0) + (t.output || 0))) || 0;
+      return { used, limit, remaining: Math.max(0, limit - used), requests: t.requests || 0 };
+    }
+    if (u?.keyBudgets?.[k]) return u.keyBudgets[k];
+    if (slot === 1 && u?.windows?.["24u"]) {
+      const t = u.windows["24u"];
+      const used = Number(t.totalTokens ?? ((t.input || 0) + (t.output || 0))) || 0;
+      return { used, limit, remaining: Math.max(0, limit - used), requests: t.requests || 0 };
+    }
+    return { used: 0, limit, remaining: limit, requests: 0 };
+  }
+
   const rateRows = new Map();
   createEffect(() => {
     tick(); // keep reset countdown fresh
     const status = proxyStatus();
-    if (!status) {
+    const u = usageData();
+    if (!status && !u) {
       resetBadge.textContent = "Proxy offline";
       resetBadge.style.color = "#f06d6d";
       resetNote.textContent = "";
@@ -354,9 +379,11 @@ function buildPanel(ui, endpoint, refreshMs, headingText, getSessionId, getSessi
       return;
     }
 
-    const active = status.active || 0;
-    const countdown = resetCountdown(status.dailyResetAt);
-    const resetLabel = status.dailyResetMode === "local" ? "local midnight" : "00:00 UTC";
+    const active = status?.active || 0;
+    const resetAt = status?.dailyResetAt || u?.dailyResetAt || nextUtcMidnight();
+    const countdown = resetCountdown(resetAt);
+    const resetMode = status?.dailyResetMode || u?.dailyResetMode || "utc";
+    const resetLabel = resetMode === "local" ? "local midnight" : "00:00 UTC";
     resetBadge.textContent = active > 0
       ? `● ${active} active`
       : (countdown ? `Resets in ${countdown}` : "Ready");
@@ -364,15 +391,20 @@ function buildPanel(ui, endpoint, refreshMs, headingText, getSessionId, getSessi
     resetBadge.title = countdown ? `Daily 250M token quota resets in ${countdown} (${resetLabel})` : "";
     resetNote.textContent = countdown ? `Resets in ${countdown} (${resetLabel})` : "";
 
-    const dailyMap = status.daily || {};
-    const limit = Number(status.dailyTokenLimit) || DEFAULT_DAILY_LIMIT;
-    const count = Math.max(1, Number(status.keys) || Object.keys(dailyMap).length || 1);
+    const limit = Number(status?.dailyTokenLimit || u?.dailyTokenLimit || u?.budget) || DEFAULT_DAILY_LIMIT;
+    const count = Math.max(
+      1,
+      Number(status?.keys) ||
+        Object.keys(status?.daily || {}).length ||
+        Object.keys(u?.dailyPerKey || u?.keyBudgets || {}).length ||
+        1
+    );
     const visible = new Set();
 
     for (let slot = 1; slot <= count; slot++) {
       if (keyView() !== "all" && keyView() !== String(slot)) continue;
-      const snap = dailyMap[String(slot)] || { used: 0, limit, remaining: limit, requests: 0, hint: "" };
-      const cap = Number(snap.limit) || limit;
+      const snap = resolveDailySnap(slot, status, u, limit);
+      const cap = Number(snap.limit || snap.budget) || limit;
       const used = Number(snap.used ?? snap.totalTokens) || 0;
       const rem = Math.max(0, cap - used);
       const ratio = cap > 0 ? Math.min(1, used / cap) : 0;
@@ -1141,6 +1173,7 @@ function buildPanel(ui, endpoint, refreshMs, headingText, getSessionId, getSessi
       ]);
       if (!usageRes.ok) throw new Error("HTTP " + usageRes.status);
       data = await usageRes.json();
+      setUsageData(data);
       error = null;
       if (keysRes && keysRes.ok) {
         const kj = await keysRes.json();
