@@ -1,0 +1,9 @@
+node_modules/
+keys.json
+.env
+.env.*
+.zarnkina-proxy.log
+.zarnkina-usage.json
+.zarnkina-usage.jsonl
+.zarnkina-reload-*.mjs
+*.log

@@ -1,0 +1,12 @@
+{
+  "name": "zarnkina-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OpenAI-compatible proxy and OpenCode Desktop sidebar panel for Zarnkina with a 250M tokens/day meter and key pool.",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "license": "MIT"
+}
