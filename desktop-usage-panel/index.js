@@ -15,11 +15,12 @@ const MODEL_LABELS = {
   "zarnkina-gemini-4-carbon": "Gemini 4 Carbon",
   "zarnkina-gemini-4-hydrogen": "Gemini 4 Hydrogen",
   "zarnkina-deepseek-v4.1-flash-fast": "DeepSeek V4.1 Flash Fast",
+  "zarnkina-deepseek-v4.1-flash-uncensored-fp8": "DeepSeek V4.1 Flash Uncensored",
   "zarnkina-deepseek-v4.1-flash-1017": "DeepSeek V4.1 Flash 1017",
+  "zarnkina-step-5-preview": "Step 5 Preview",
   "zarnkina-glm-5.3-flash-fast": "GLM 5.3 Flash Fast",
   "zarnkina-glm-5.3": "GLM 5.3",
   "zarnkina-kimi-k3.1-pro": "Kimi K3.1 Pro",
-  "zarnkina-qwen3.8-27b": "Qwen 3.8 27B",
 };
 
 const DEFAULT_CATALOG = [
@@ -28,11 +29,12 @@ const DEFAULT_CATALOG = [
   { id: "zarnkina-gemini-4-carbon", name: "Gemini 4 Carbon", contextWindow: 1048576, maxOutputTokens: 131072, image: true, reasoning_efforts: ["low", "medium", "high", "xhigh"] },
   { id: "zarnkina-gemini-4-hydrogen", name: "Gemini 4 Hydrogen", contextWindow: 1048576, maxOutputTokens: 131072, image: true, reasoning_efforts: ["low", "medium", "high", "xhigh"] },
   { id: "zarnkina-deepseek-v4.1-flash-fast", name: "DeepSeek V4.1 Flash Fast", contextWindow: 1048576, maxOutputTokens: 131072, image: false, reasoning_efforts: ["low", "medium", "high"] },
+  { id: "zarnkina-deepseek-v4.1-flash-uncensored-fp8", name: "DeepSeek V4.1 Flash Uncensored", contextWindow: 1048576, maxOutputTokens: 131072, image: false, reasoning_efforts: ["low", "medium", "high"] },
   { id: "zarnkina-deepseek-v4.1-flash-1017", name: "DeepSeek V4.1 Flash 1017", contextWindow: 1048576, maxOutputTokens: 131072, image: true, reasoning_efforts: ["low", "medium", "high"] },
+  { id: "zarnkina-step-5-preview", name: "Step 5 Preview", contextWindow: 1048576, maxOutputTokens: 131072, image: false, reasoning_efforts: ["low", "medium", "high"] },
   { id: "zarnkina-glm-5.3-flash-fast", name: "GLM 5.3 Flash Fast", contextWindow: 1048576, maxOutputTokens: 131072, image: false, reasoning_efforts: ["low", "medium", "high"] },
   { id: "zarnkina-glm-5.3", name: "GLM 5.3", contextWindow: 1048576, maxOutputTokens: 131072, image: false, reasoning_efforts: ["low", "medium", "high"] },
   { id: "zarnkina-kimi-k3.1-pro", name: "Kimi K3.1 Pro", contextWindow: 1048576, maxOutputTokens: 131072, image: true, reasoning_efforts: ["low", "medium", "high", "max"] },
-  { id: "zarnkina-qwen3.8-27b", name: "Qwen 3.8 27B", contextWindow: 1048576, maxOutputTokens: 131072, image: true, reasoning_efforts: ["low", "medium", "high"] },
 ];
 
 const VALID_EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
