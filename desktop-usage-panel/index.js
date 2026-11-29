@@ -57,7 +57,6 @@ function normalizeCatalog(entries) {
   for (const raw of entries) {
     const id = raw?.id;
     if (typeof id !== "string" || !/^[\w][\w.-]*$/.test(id) || seen.has(id)) continue;
-    if (raw.available === false) continue;
     seen.add(id);
     const efforts = Array.isArray(raw.reasoning_efforts)
       ? raw.reasoning_efforts.filter((e) => VALID_EFFORTS.has(e))
